@@ -1,0 +1,60 @@
+#!/bin/bash
+# GazDeck launcher: first-time setup for this user, then open the editor.
+if [ "$(id -u)" = 0 ]; then echo "Run gazdeck as your normal user, without sudo."; exit 1; fi
+
+if [ "$1" = "--uninstall" ]; then
+  echo "This removes GazDeck from this PC."
+  read -r -p "Also delete your key layout, icons and backups? [y/N] " wipe
+  sudo apt remove -y gazdeck || { echo "Nothing else was changed."; exit 1; }
+  systemctl --user disable --now gazdeck.service gazdeck-tray.service 2>/dev/null
+  systemctl --user stop gazdeck.service gazdeck-tray.service 2>/dev/null
+  rm -f "$HOME"/.config/systemd/user/*.wants/gazdeck.service "$HOME"/.config/systemd/user/*.wants/gazdeck-tray.service
+  systemctl --user daemon-reload
+  python3 - <<'PY'
+import ast, subprocess
+def run(*a): return subprocess.run(a, capture_output=True, text=True)
+cur = run("gsettings", "get", "org.gnome.shell", "enabled-extensions")
+if cur.returncode == 0:
+    have = ast.literal_eval(cur.stdout.strip().replace("@as ", "") or "[]")
+    new = [e for e in have if e != "gazdeck-focus@gazlabs.co.uk"]
+    if new != have:
+        run("gsettings", "set", "org.gnome.shell", "enabled-extensions", str(new))
+PY
+  # leftovers from the v4 script install, and the picture cache
+  rm -rf "$HOME/.local/share/gazdeck" "$HOME/.cache/gazdeck"
+  case "$wipe" in
+    [yY]*) rm -rf "$HOME/.config/gazdeck"; echo "GazDeck and your settings are removed." ;;
+    *) echo "GazDeck is removed. Your settings are kept in ~/.config/gazdeck" ;;
+  esac
+  exit 0
+fi
+
+# Clear out the v4 script install, which would otherwise take priority over this package
+old=0
+for f in "$HOME/.config/systemd/user/gazdeck.service" "$HOME/.config/systemd/user/gazdeck-tray.service"; do
+  if [ -f "$f" ]; then
+    systemctl --user disable --now "$(basename "$f")" 2>/dev/null
+    rm -f "$f"; old=1
+  fi
+done
+rm -f "$HOME/.local/share/applications/gazdeck.desktop"
+cfg="$HOME/.config/gazdeck/config.json"
+if [ "$old" = 1 ] && [ -f "$cfg" ]; then cp -n "$cfg" "$HOME/.config/gazdeck/config-v4-backup.json"; fi
+
+python3 - <<'PY'
+import ast, subprocess
+def run(*a): return subprocess.run(a, capture_output=True, text=True)
+cur = run("gsettings", "get", "org.gnome.shell", "enabled-extensions")
+if cur.returncode == 0:
+    have = ast.literal_eval(cur.stdout.strip().replace("@as ", "") or "[]")
+    want = ["gazdeck-focus@gazlabs.co.uk", "ubuntu-appindicators@ubuntu.com"]
+    new = have + [w for w in want if w not in have]
+    if new != have:
+        run("gsettings", "set", "org.gnome.shell", "enabled-extensions", str(new))
+PY
+
+systemctl --user daemon-reload
+systemctl --user enable gazdeck.service gazdeck-tray.service 2>/dev/null
+systemctl --user start gazdeck.service gazdeck-tray.service
+sleep 1
+[ "$1" = "--no-open" ] || xdg-open http://127.0.0.1:8765
