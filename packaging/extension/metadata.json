@@ -1,0 +1,7 @@
+{
+  "uuid": "gazdeck-focus@gazlabs.co.uk",
+  "name": "GazDeck window helper",
+  "description": "Tells GazDeck which app is in front, so it can switch profiles.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://gazlabs.co.uk"
+}
