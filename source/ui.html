@@ -1,0 +1,717 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>GazDeck</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:system-ui,sans-serif;background:#16181d;color:#e6e6e6;display:flex;flex-direction:column;font-size:14px}
+header{display:flex;gap:6px;align-items:center;padding:8px 12px;background:#1d2026;border-bottom:1px solid #2c3038;flex-wrap:wrap;position:relative}
+header b{font-size:16px;margin-right:6px}
+main{flex:1;display:flex;min-height:0}
+aside{width:270px;background:#1a1d22;border-right:1px solid #2c3038;display:flex;flex-direction:column;min-height:0}
+#side-top{padding:8px}
+#groups{flex:1;overflow:auto;padding:0 8px 8px}
+#centre{flex:1;padding:20px;overflow:auto}
+#insp{width:390px;background:#1a1d22;border-left:1px solid #2c3038;padding:12px;overflow:auto}
+input,textarea,select{width:100%;background:#262a32;color:#eee;border:1px solid #3b414c;border-radius:6px;padding:6px;font:inherit}
+input[type=color]{height:30px;padding:2px;width:60px}
+input[type=checkbox]{width:auto}
+input[type=range]{padding:0;width:130px}
+header input,header select{width:auto}
+button{background:#2f6fd6;color:#fff;border:0;border-radius:6px;padding:6px 11px;cursor:pointer;font:inherit}
+button.g{background:#3a3f4a}
+button.s{padding:3px 8px;font-size:12px}
+button.on{background:#2f6fd6}
+button:disabled{opacity:.35;cursor:default}
+label{display:block;font-size:12px;color:#9aa3b0;margin:9px 0 3px}
+label.inl{display:flex;gap:6px;align-items:center}
+h4{margin:14px 0 4px;font-size:13px;color:#cdd3dc;border-bottom:1px solid #2c3038;padding-bottom:3px}
+.grp>.gh{cursor:pointer;padding:6px 4px;font-weight:600;color:#cdd3dc;user-select:none}
+.items{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px}
+.it{display:flex;align-items:center;gap:6px;background:#23272e;padding:5px;border-radius:6px;cursor:grab;font-size:12px;overflow:hidden}
+.it:hover{background:#2c3342}
+.it span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it img,.it .e{width:26px;height:26px;object-fit:contain;font-size:20px;text-align:center;flex:none;line-height:26px}
+#deck{display:inline-grid;gap:8px;background:#000;padding:16px;border-radius:16px}
+#deck .k{width:96px;height:96px;border-radius:9px;overflow:hidden;outline:3px solid transparent;cursor:pointer;position:relative;background:#000}
+#deck .k.sel{outline-color:#4da3ff}
+#deck .k.over{outline-color:#6fdc6f}
+#deck img{width:100%;height:100%;display:block;pointer-events:none}
+#deck .k::after{content:'';position:absolute;inset:0;border:1px solid #333;border-radius:9px;pointer-events:none}
+.crumbs span{cursor:pointer;color:#7fb2ff}
+.crumbs span:last-child{color:#ddd;cursor:default}
+.row{display:flex;gap:6px;align-items:center}
+.sub{background:#21252c;border:1px solid #333944;border-radius:8px;padding:8px;margin-top:8px}
+.tabs button{margin-right:5px}
+#status{color:#8c96a3;font-size:12px;min-width:60px}
+.hint{color:#8c96a3;margin-top:8px;line-height:1.5;font-size:12px}
+.emo{display:flex;flex-wrap:wrap}
+.emo span{cursor:pointer;font-size:21px;padding:2px 3px}
+#pop{position:absolute;top:100%;right:12px;z-index:10;background:#22262e;border:1px solid #3b414c;border-radius:10px;padding:12px;width:420px;max-height:70vh;overflow:auto;box-shadow:0 8px 30px #000a}
+#pop[hidden]{display:none}
+.url{background:#14161a;padding:6px;border-radius:6px;word-break:break-all;margin:4px 0;font-family:monospace;font-size:12px;user-select:all}
+.bk{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #2c3038}
+</style>
+
+<header>
+  <b>GazDeck</b>
+  <select id="profSel"></select>
+  <button class="g s" id="bNew">New</button>
+  <button class="g s" id="bRen">Rename</button>
+  <button class="g s" id="bDel">Delete</button>
+  <button class="g s" id="bExp">Export</button>
+  <button class="g s" id="bImp">Import</button>
+  <input type="file" id="impFile" accept=".json" hidden>
+  <span style="width:10px"></span>
+  <button class="g s" id="bUndo" title="Undo (Ctrl+Z)">&#8630; Undo</button>
+  <button class="g s" id="bRedo" title="Redo (Ctrl+Shift+Z)">&#8631; Redo</button>
+  <button class="g s" id="bBack">Backups</button>
+  <button class="g s" id="bPhone">Phone remote</button>
+  <button class="g s" id="bAuto">Auto &amp; dim</button>
+  <button class="g s" id="bObs">OBS</button>
+  <button class="g s" id="bHelp">Help</button>
+  <span style="flex:1"></span>
+  <span>Brightness</span><input id="bright" type="range" min="0" max="100">
+  <span id="status"></span>
+  <div id="pop" hidden></div>
+</header>
+
+<main>
+  <aside>
+    <div id="side-top"><input id="q" placeholder="Search actions and apps..."></div>
+    <div id="groups"></div>
+  </aside>
+  <div id="centre">
+    <div class="crumbs" id="crumbs" style="margin-bottom:10px"></div>
+    <div id="deck"></div>
+    <div class="hint" id="hint" style="font-size:14px;margin-top:20px">Drag an action from the left onto a key, or click a key and use the panel on the right.<br>
+      Drag a key onto another key to swap them. Everything saves automatically, and Ctrl+Z undoes.</div>
+  </div>
+  <div id="insp"></div>
+</main>
+<input type="file" id="upFile" accept="image/*" hidden>
+
+<script>
+const H = {'X-GazDeck': '1'};
+const $ = id => document.getElementById(id);
+const EMOJI = ['🎬','📺','🎮','🎵','📷','🌐','📧','📻','🔊','🔇','🎤','🔒','💻','📁','🔧','💡','🏠','📡','⏩','⏪','🔴','🟢','🚀','📝','🔍','🤖','📞','🕹','🧰','📊'];
+const MEDIA = [['playpause','Play / Pause'],['next','Next track'],['prev','Previous track'],['volup','Volume up'],['voldown','Volume down'],['mute','Mute'],['micmute','Mic mute']];
+const OBS_WHAT = [['record','Start / stop recording'],['pause','Pause recording'],['stream','Start / stop stream'],['scene','Switch to scene'],['mute','Mute / unmute source'],['vcam','Virtual camera'],['replay','Save replay']];
+const TYPES = {
+  none:['None',[]],
+  command:['Open app / run command',[['cmd','Command','text']]],
+  website:['Website',[['url','Address','text']]],
+  hotkey:['Hotkey',[['keys','Keys, e.g. ctrl+shift+t','text']]],
+  text:['Type text',[['text','Text','area'],['mode','Paste using','sel',[['ctrl+v','Ctrl+V'],['ctrl+shift+v','Ctrl+Shift+V (terminals)']]],['enter','Press Enter after','chk']]],
+  media:['Media',[['what','Action','sel',MEDIA]]],
+  system:['System',[['what','Action','sel',[['lock','Lock screen'],['sleep','Sleep']]]]],
+  brightness:['Deck brightness',[['mode','Change','sel',[['up','Brighter'],['down','Dimmer']]],['step','Step (%)','num']]],
+  folder:['Folder',[]],
+  profile:['Switch profile',[['name','Profile','prof']]],
+  multi:['Multi action',[]],
+  delay:['Delay',[['ms','Milliseconds','num']]],
+  http:['HTTP request',[['url','URL','text'],['method','Method','sel',[['GET','GET'],['POST','POST'],['PUT','PUT']]],['headers','Headers as JSON (optional)','text'],['body','Body (optional)','area']]],
+  ssh:['SSH command',[['host','user@host (needs SSH key login)','text'],['cmd','Command to run','text']]],
+  ha:['Home Assistant',[['url','Address, e.g. http://homeassistant.local:8123','text'],['token','Long-lived access token','pass'],['service','Service, e.g. light.toggle','text'],['entity','Entity, e.g. light.desk','text'],['data','Extra data as JSON (optional)','text']]],
+  mqtt:['MQTT publish',[['host','Broker address','text'],['port','Port','num'],['topic','Topic','text'],['payload','Payload','text']]],
+  wol:['Wake on LAN',[['mac','MAC address','text']]],
+  obs:['OBS',[['what','Action','sel',OBS_WHAT],['name','Scene or audio source name (for those two)','text']]]
+};
+const DEF = {none:{},command:{cmd:''},website:{url:'https://'},hotkey:{keys:''},text:{text:'',mode:'ctrl+v',enter:false},
+  media:{what:'playpause'},system:{what:'lock'},brightness:{mode:'up',step:10},folder:{page:''},profile:{name:''},multi:{actions:[]},delay:{ms:500},
+  http:{url:'http://',method:'GET',headers:'',body:''},ssh:{host:'',cmd:''},ha:{url:'http://homeassistant.local:8123',token:'',service:'light.toggle',entity:'',data:''},
+  mqtt:{host:'',port:1883,topic:'',payload:''},wol:{mac:''},obs:{what:'record',name:''}};
+const LIVE_TYPES = {
+  clock:['Clock / date',[['fmt','Format (e.g. %H:%M:%S)','text'],['tz','Time zone (blank = local, or UTC, Europe/London...)','text']]],
+  command:['Command output',[['cmd','Command (first output line is shown)','text']]],
+  cpu:['CPU load %',[]], mem:['Memory used %',[]], temp:['CPU temperature',[]],
+  disk:['Disk used %',[['path','Path','text']]],
+  ping:['Ping a host',[['host','Host or IP','text']]],
+  http:['Website status',[['url','URL','text']]],
+  obs:['OBS state',[['what','Show','sel',OBS_WHAT],['name','Scene or audio source name (for those two)','text']]]
+};
+const LIVE_DEF = {clock:{type:'clock',fmt:'%H:%M',tz:''},command:{type:'command',cmd:'uptime -p',interval:10},cpu:{type:'cpu',warn:70,crit:90},
+  mem:{type:'mem',warn:80,crit:92},temp:{type:'temp',warn:70,crit:85},disk:{type:'disk',path:'/',warn:80,crit:90},
+  ping:{type:'ping',host:'1.1.1.1'},http:{type:'http',url:'https://'},obs:{type:'obs',what:'record',name:'',interval:1}};
+
+let cfg, info = {rows:3, cols:5}, lib = {items:[], packs:false}, iconTab='mdi', iconQ='';
+let prof, nav = ['main'], sel = null, selState = 0, saveTimer = null, dragItem = null, openGroups = {Actions:true};
+let imgs = [];
+let hist = [], hidx = -1, histTimer = null;
+
+const clone = o => JSON.parse(JSON.stringify(o));
+const newState = () => ({title:'',titlePos:'bottom',titleSize:12,titleColour:'#ffffff',showTitle:true,bg:'#1e3a5f',icon:'',action:{type:'none'}});
+const pageId = () => nav[nav.length-1];
+const page = () => cfg.profiles[prof].pages[pageId()];
+const isBack = i => nav.length > 1 && i === 0;
+const keyAt = i => page().keys[i];
+const rid = () => 'f'+Math.random().toString(36).slice(2,8);
+function curState() {
+  const k = sel!==null && keyAt(sel); if (!k) return null;
+  return k.states[Math.min(selState, k.states.length-1)];
+}
+function prevUrl(st) {
+  st = st || {};
+  const a = st.action || {};
+  const slim = Object.assign({}, st, {action:{type:a.type, what:a.what, name:a.name}});
+  return '/api/preview.png?s=' + encodeURIComponent(JSON.stringify(slim)) + (st.live ? '&t='+Date.now() : '');
+}
+
+/* ---------- saving, history ---------- */
+function status(t){ $('status').textContent = t; }
+function updUndo(){ $('bUndo').disabled = hidx<=0; $('bRedo').disabled = hidx>=hist.length-1; }
+function snap(){
+  const s = JSON.stringify(cfg);
+  if (hist[hidx] === s) return;
+  hist = hist.slice(0, hidx+1); hist.push(s);
+  if (hist.length > 100) hist.shift();
+  hidx = hist.length-1; updUndo();
+}
+function changed(){
+  status('Saving...');
+  clearTimeout(saveTimer); saveTimer = setTimeout(save, 450);
+  clearTimeout(histTimer); histTimer = setTimeout(snap, 700);
+}
+async function save(){
+  clearTimeout(saveTimer);
+  try {
+    const r = await fetch('/api/config', {method:'POST', headers:H, body:JSON.stringify(cfg)});
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    status('Saved');
+  } catch(e) { status('Save failed!'); alert('Save failed: ' + e.message); }
+}
+async function pushView(){
+  await fetch('/api/view', {method:'POST', headers:H, body:JSON.stringify({profile:prof, nav})});
+}
+async function structural(){ await save(); pushView(); }
+function restoreHist(){
+  cfg = JSON.parse(hist[hidx]);
+  if (!cfg.profiles[prof]) prof = Object.keys(cfg.profiles)[0];
+  if (!nav.every(id => cfg.profiles[prof].pages[id])) nav = ['main'];
+  sel = null; $('bright').value = cfg.brightness;
+  drawProfiles(); drawDeck(); drawInspector(); updUndo(); structural();
+}
+function undo(){ clearTimeout(histTimer); snap(); if (hidx>0){ hidx--; restoreHist(); } }
+function redo(){ if (hidx<hist.length-1){ hidx++; restoreHist(); } }
+$('bUndo').onclick = undo; $('bRedo').onclick = redo;
+document.addEventListener('keydown', e => {
+  const t = e.target.tagName;
+  if (t==='INPUT' || t==='TEXTAREA' || t==='SELECT') return;
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey? redo() : undo(); }
+  else if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='y'){ e.preventDefault(); redo(); }
+});
+
+/* ---------- deck grid ---------- */
+function drawDeck(){
+  const d = $('deck'); d.innerHTML=''; imgs=[];
+  d.style.gridTemplateColumns = 'repeat('+info.cols+',96px)';
+  for (let i=0;i<info.rows*info.cols;i++){
+    const w = document.createElement('div'); w.className='k'+(i===sel?' sel':'');
+    const im = document.createElement('img');
+    w.appendChild(im); imgs.push(im);
+    setImg(i);
+    w.onclick = () => { if (isBack(i)) return; sel=i; selState=0; drawDeck(); drawInspector(); };
+    if (!isBack(i)){
+      w.draggable = true;
+      w.ondragstart = e => { dragItem={type:'key',i}; e.dataTransfer.setData('text/plain','k'); };
+      w.ondragover = e => { e.preventDefault(); w.classList.add('over'); };
+      w.ondragleave = () => w.classList.remove('over');
+      w.ondrop = e => { e.preventDefault(); w.classList.remove('over'); dropOn(i); };
+    }
+    d.appendChild(w);
+  }
+  drawCrumbs();
+}
+function setImg(i){
+  if (!imgs[i]) return;
+  if (isBack(i)) { imgs[i].src='/api/preview.png?back=1'; return; }
+  const k = keyAt(i);
+  imgs[i].src = prevUrl(k ? k.states[0] : {});
+}
+setInterval(() => {   // keep live keys fresh in the editor
+  if (!cfg || document.hidden) return;
+  Object.keys(page().keys).forEach(i => { const k=page().keys[i]; if (k.states[0] && k.states[0].live) setImg(+i); });
+}, 3000);
+function drawCrumbs(){
+  const c = $('crumbs'); c.innerHTML='';
+  nav.forEach((id,n)=>{
+    const s=document.createElement('span');
+    s.textContent=(n? ' › ':'') + cfg.profiles[prof].pages[id].name;
+    if (n<nav.length-1) s.onclick=()=>{ nav=nav.slice(0,n+1); sel=null; drawDeck(); drawInspector(); pushView(); };
+    c.appendChild(s);
+  });
+}
+function dropOn(i){
+  const it = dragItem; dragItem=null; if (!it) return;
+  if (it.type==='lib') applyItem(i, it.item);
+  else if (it.type==='key' && it.i!==i){
+    const p=page().keys, a=p[it.i], b=p[i];
+    if (b) p[it.i]=b; else delete p[it.i];
+    if (a) p[i]=a; else delete p[i];
+    sel=i; drawDeck(); drawInspector(); changed();
+  }
+}
+
+/* ---------- applying library items ---------- */
+function applyItem(i, item){
+  sel=i; selState=0;
+  const st = Object.assign(newState(), {title:item.title||'', icon:item.icon||'', bg:item.bg||'#1e3a5f', action:clone(item.action)}, clone(item.extra||{}));
+  if (st.action.type==='folder'){ const id=rid(); st.action.page=id; cfg.profiles[prof].pages[id]={name:'Folder',keys:{}}; }
+  if (st.action.type==='profile') st.action.name=Object.keys(cfg.profiles)[0];
+  page().keys[i]={states:[st], toggle:false};
+  drawDeck(); drawInspector(); changed();
+  if (item.group==='Websites' && !item.icon) siteIcon(true);
+}
+async function siteIcon(quiet){
+  const st=curState(); if(!st||st.action.type!=='website') return;
+  status('Fetching site icon...');
+  try{
+    const r=await fetch('/api/favicon',{method:'POST',headers:H,body:JSON.stringify({url:st.action.url})});
+    const j=await r.json();
+    if (j.icon){ st.icon=j.icon; setImg(sel); drawInspector(); changed(); }
+    else if(!quiet) alert(j.error||'No icon found');
+  }catch(e){ if(!quiet) alert('Could not fetch icon'); }
+  if (quiet) status('Saved');
+}
+
+/* ---------- form helpers ---------- */
+function field(a, f, onch){
+  const [n,lab,kind,opts]=f;
+  const w=document.createElement('div');
+  const l=document.createElement('label'); l.textContent=lab;
+  let el;
+  if (kind==='area'){ el=document.createElement('textarea'); el.rows=3; el.value=a[n]||''; el.oninput=()=>{a[n]=el.value;onch()}; }
+  else if (kind==='sel'||kind==='prof'){
+    el=document.createElement('select');
+    (kind==='prof'? Object.keys(cfg.profiles).map(x=>[x,x]) : opts).forEach(([v,t])=>el.add(new Option(t,v)));
+    el.value=a[n]; if (el.value!==a[n]) { a[n]=el.value; }
+    el.onchange=()=>{a[n]=el.value;onch()};
+  }
+  else if (kind==='chk'){
+    l.className='inl'; el=document.createElement('input'); el.type='checkbox'; el.checked=!!a[n];
+    el.onchange=()=>{a[n]=el.checked;onch()};
+    l.prepend(el); w.appendChild(l); return w;
+  }
+  else { el=document.createElement('input'); el.type=kind==='num'?'number':(kind==='pass'?'password':'text'); el.value=a[n]??'';
+    el.oninput=()=>{a[n]=kind==='num'?(el.value===''?'':+el.value):el.value;onch()}; }
+  w.appendChild(l); w.appendChild(el); return w;
+}
+function colourField(st,n,lab,onch,def){
+  const d=document.createElement('div'); d.style.flex='1';
+  const l=document.createElement('label'); l.textContent=lab; d.appendChild(l);
+  const i=document.createElement('input'); i.type='color';
+  i.value=/^#[0-9a-f]{6}$/i.test(st[n])?st[n]:(def||'#1e3a5f'); i.oninput=()=>{st[n]=i.value;onch()};
+  d.appendChild(i); return d;
+}
+function section(box, title){ const h=document.createElement('h4'); h.textContent=title; box.appendChild(h); }
+function checkbox(label, checked, fn){
+  const l=document.createElement('label'); l.className='inl';
+  const c=document.createElement('input'); c.type='checkbox'; c.checked=checked; c.onchange=()=>fn(c.checked);
+  l.appendChild(c); l.appendChild(document.createTextNode(label)); return l;
+}
+function typeSelect(a, allowed, onType){
+  const s=document.createElement('select');
+  allowed.forEach(t=>s.add(new Option(TYPES[t][0],t)));
+  s.value=a.type||'none';
+  s.onchange=()=>onType(s.value);
+  return s;
+}
+function newAction(ty){
+  const a=Object.assign({type:ty},clone(DEF[ty]));
+  if (ty==='folder'){ const id=rid(); a.page=id; cfg.profiles[prof].pages[id]={name:'Folder',keys:{}}; }
+  if (ty==='profile') a.name=Object.keys(cfg.profiles)[0];
+  return a;
+}
+
+function actionEditor(host, a, inMulti, onch, rebuild){
+  TYPES[a.type||'none'][1].forEach(f=>host.appendChild(field(a,f,onch)));
+  if (a.type==='website' && !inMulti){
+    const b=document.createElement('button'); b.className='g s'; b.textContent='Use the site’s icon'; b.style.marginTop='6px';
+    b.onclick=()=>siteIcon(false); host.appendChild(b);
+  }
+  if (a.type==='folder' && !inMulti){
+    const pg=cfg.profiles[prof].pages[a.page];
+    if (pg){
+      host.appendChild(field(pg,['name','Folder name','text'],()=>{drawCrumbs();changed()}));
+      const b=document.createElement('button'); b.textContent='Open folder to edit'; b.style.marginTop='8px';
+      b.onclick=()=>{ nav.push(a.page); sel=null; drawDeck(); drawInspector(); structural(); };
+      host.appendChild(b);
+    }
+  }
+  if (a.type==='ssh' || a.type==='ha' || a.type==='mqtt'){
+    const n=document.createElement('div'); n.className='hint';
+    n.textContent = a.type==='ssh' ? 'Uses your normal SSH keys, no password prompts.' :
+      a.type==='ha' ? 'The token is stored in your GazDeck config file (readable only by you).' :
+      'Needs a broker on your network.';
+    host.appendChild(n);
+  }
+  if (a.type==='multi'){
+    const list=document.createElement('div'); host.appendChild(list);
+    const subTypes=Object.keys(TYPES).filter(t=>!['multi','folder','none'].includes(t));
+    a.actions.forEach((sub,idx)=>{
+      const box=document.createElement('div'); box.className='sub';
+      const top=document.createElement('div'); top.className='row';
+      top.appendChild(typeSelect(sub,subTypes,t=>{a.actions[idx]=Object.assign({type:t},clone(DEF[t]));rebuild();onch()}));
+      [['↑',-1],['↓',1],['✕',0]].forEach(([txt,dir])=>{
+        const b=document.createElement('button'); b.className='g s'; b.textContent=txt;
+        b.onclick=()=>{ if(dir===0) a.actions.splice(idx,1);
+          else { const j=idx+dir; if(j<0||j>=a.actions.length) return; [a.actions[idx],a.actions[j]]=[a.actions[j],a.actions[idx]]; }
+          rebuild(); onch(); };
+        top.appendChild(b);
+      });
+      box.appendChild(top);
+      actionEditor(box, sub, true, onch, rebuild);
+      list.appendChild(box);
+    });
+    const add=document.createElement('button'); add.className='g'; add.textContent='+ Add action'; add.style.marginTop='8px';
+    add.onclick=()=>{a.actions.push({type:'command',cmd:''});rebuild();onch()};
+    host.appendChild(add);
+    const n=document.createElement('div'); n.className='hint';
+    n.textContent='Actions run in order. Add a Delay between them if needed.'; host.appendChild(n);
+  }
+}
+
+/* ---------- inspector ---------- */
+function liveEditor(box, st, refresh){
+  const on=!!(st.live&&st.live.type);
+  box.appendChild(checkbox('Show live data on this key (clock, CPU, ping...)', on, v=>{
+    if (v){ st.live=clone(LIVE_DEF.clock); if(!st.title) st.title='{value}'; st.titlePos='middle'; st.titleSize=22; st.icon=st.icon||'none'; }
+    else delete st.live;
+    drawInspector(); refresh();
+  }));
+  if (!on) return;
+  const l=st.live, sub=document.createElement('div'); sub.className='sub'; box.appendChild(sub);
+  const s=document.createElement('select');
+  Object.keys(LIVE_TYPES).forEach(t=>s.add(new Option(LIVE_TYPES[t][0],t))); s.value=l.type;
+  s.onchange=()=>{ st.live=clone(LIVE_DEF[s.value]); drawInspector(); refresh(); };
+  sub.appendChild(s);
+  LIVE_TYPES[l.type][1].forEach(f=>sub.appendChild(field(l,f,refresh)));
+  sub.appendChild(field(l,['interval','Refresh every (seconds, blank = automatic)','num'],refresh));
+  if (['cpu','mem','temp','disk','command'].includes(l.type)){
+    const r=document.createElement('div'); r.className='row';
+    [['warn','Amber at'],['crit','Red at']].forEach(([n,t])=>{ const d=field(l,[n,t,'num'],refresh); d.style.flex='1'; r.appendChild(d); });
+    sub.appendChild(r);
+  }
+  if (['command','ping','http'].includes(l.type)){
+    const dflt = l.type!=='command';
+    sub.appendChild(checkbox('Turn red when it fails', l.alertDown===undefined?dflt:l.alertDown, v=>{l.alertDown=v;refresh();}));
+  }
+  const n=document.createElement('div'); n.className='hint';
+  n.textContent='Put {value} in the Title (see Appearance) where the live value should appear, e.g. "CPU\\n{value}%".'; sub.appendChild(n);
+}
+function patternEditor(box, k, which, label, withMs, refresh){
+  const on=!!(k[which] && k[which].action && k[which].action.type!=='none');
+  box.appendChild(checkbox(label, !!k[which], v=>{
+    if (v) k[which]={action:{type:'command',cmd:''}}; else delete k[which];
+    if (v && withMs) k[which].ms=600;
+    drawInspector(); changed();
+  }));
+  if (!k[which]) return;
+  const sub=document.createElement('div'); sub.className='sub'; box.appendChild(sub);
+  const ex=k[which];
+  if (withMs) sub.appendChild(field(ex,['ms','Hold time (milliseconds)','num'],changed));
+  sub.appendChild(typeSelect(ex.action, Object.keys(TYPES).filter(x=>!['delay','none','folder'].includes(x)), ty=>{ ex.action=newAction(ty); drawInspector(); changed(); }));
+  const h=document.createElement('div'); sub.appendChild(h);
+  actionEditor(h, ex.action, which!=='x', changed, ()=>drawInspector());
+}
+function drawInspector(){
+  const box=$('insp'); box.innerHTML='';
+  $('hint').style.display = (sel===null)?'block':'none';
+  if (sel===null){ box.innerHTML='<div class="hint" style="font-size:14px">Select a key to edit it.</div>'; return; }
+  if (!keyAt(sel)){
+    box.innerHTML='<div class="hint" style="font-size:14px"><b>Key '+(sel+1)+'</b> is empty.<br>Drag an action onto it, or click one in the list on the left.</div>';
+    return;
+  }
+  const k=keyAt(sel);
+  selState=Math.min(selState,k.states.length-1);
+  const st=k.states[selState];
+  const refresh=()=>{ setImg(sel); changed(); };
+  const t=document.createElement('b'); t.textContent='Key '+(sel+1); box.appendChild(t);
+
+  // toggle
+  box.appendChild(checkbox('Toggle key (two states, each with its own look and action)', !!k.toggle, v=>{
+    k.toggle=v;
+    if (v && k.states.length<2){ const s2=clone(k.states[0]); s2.title=s2.title?s2.title+' (2)':''; s2.action={type:'none'}; k.states.push(s2); }
+    selState=0; drawInspector(); changed();
+  }));
+  if (k.toggle){
+    const tabs=document.createElement('div'); tabs.className='tabs';
+    k.states.forEach((_,n)=>{ const b=document.createElement('button'); b.textContent='State '+(n+1); b.className=n===selState?'on':'g';
+      b.onclick=()=>{selState=n;drawInspector()}; tabs.appendChild(b); });
+    box.appendChild(tabs);
+    k.sync=k.sync||{cmd:'',interval:5,invert:false};
+    const sy=document.createElement('div'); sy.className='sub'; box.appendChild(sy);
+    sy.appendChild(field(k.sync,['cmd','Smart sync: command that checks the real state (optional)','text'],()=>{ if(!k.sync.cmd) {/*keep object, server ignores empty*/} changed(); }));
+    sy.appendChild(field(k.sync,['interval','Check every (seconds)','num'],changed));
+    sy.appendChild(checkbox('Succeeds (exit 0) = State 1 instead of State 2', !!k.sync.invert, v=>{k.sync.invert=v;changed();}));
+    const n=document.createElement('div'); n.className='hint';
+    n.textContent='With a sync command the key shows the real state (e.g. a service running) instead of just flipping.'; sy.appendChild(n);
+  }
+
+  // action
+  section(box,'Action' + (k.toggle?' (State '+(selState+1)+')':''));
+  box.appendChild(typeSelect(st.action,Object.keys(TYPES).filter(x=>!['delay'].includes(x)),ty=>{
+    st.action=newAction(ty); setImg(sel); drawInspector(); changed();
+  }));
+  const ah=document.createElement('div'); box.appendChild(ah);
+  actionEditor(ah, st.action, false, refresh, ()=>drawInspector());
+
+  // press patterns
+  section(box,'Hold and double-tap');
+  patternEditor(box,k,'hold','Different action when held down',true,refresh);
+  patternEditor(box,k,'double','Different action on double-tap',false,refresh);
+
+  // live
+  section(box,'Live data');
+  liveEditor(box,st,refresh);
+
+  // appearance
+  section(box,'Appearance');
+  box.appendChild(field(st,['title','Title','area'],refresh));
+  const r1=document.createElement('div'); r1.className='row';
+  const wrap=f=>{const d=field(st,f,refresh); d.style.flex='1'; return d;};
+  r1.appendChild(wrap(['titlePos','Position','sel',[['top','Top'],['middle','Middle'],['bottom','Bottom']]]));
+  r1.appendChild(wrap(['titleSize','Size','num']));
+  box.appendChild(r1);
+  const r2=document.createElement('div'); r2.className='row';
+  r2.appendChild(colourField(st,'titleColour','Title colour',refresh,'#ffffff'));
+  r2.appendChild(colourField(st,'bg','Background',refresh));
+  box.appendChild(r2);
+  box.appendChild(field(st,['showTitle','Show title','chk'],refresh));
+
+  // style
+  const rs=document.createElement('div'); rs.className='row'; rs.style.alignItems='flex-end';
+  rs.appendChild(colourField(st,'bg2','Gradient to (optional)',refresh,'#000000'));
+  const clr=document.createElement('button'); clr.className='g s'; clr.textContent='No gradient';
+  clr.onclick=()=>{ delete st.bg2; drawInspector(); refresh(); }; rs.appendChild(clr);
+  box.appendChild(rs);
+  const rb2=document.createElement('div'); rb2.className='row';
+  rb2.appendChild(colourField(st,'border','Border colour',refresh,'#ffffff'));
+  const bw=field(st,['borderW','Border width','num'],refresh); bw.style.flex='1'; rb2.appendChild(bw);
+  const rd=field(st,['radius','Corner radius','num'],refresh); rd.style.flex='1'; rb2.appendChild(rd);
+  box.appendChild(rb2);
+  const nb=document.createElement('button'); nb.className='g s'; nb.textContent='No border'; nb.style.marginTop='6px';
+  nb.onclick=()=>{ delete st.border; delete st.borderW; drawInspector(); refresh(); }; box.appendChild(nb);
+
+  const l=document.createElement('label'); l.textContent='Icon'; box.appendChild(l);
+  const r3=document.createElement('div'); r3.className='row';
+  r3.appendChild(colourField(st,'iconColour','Icon colour (line icons and logos)',refresh,'#ffffff'));
+  box.appendChild(r3);
+  box.appendChild(iconPanel(st,refresh));
+  const rb=document.createElement('div'); rb.style.marginTop='6px';
+  const mk=(txt,fn)=>{const b=document.createElement('button'); b.className='g s'; b.textContent=txt; b.style.marginRight='5px'; b.onclick=fn; rb.appendChild(b);};
+  mk('Upload image',()=>$('upFile').click());
+  mk('Default icon',()=>{st.icon='';refresh()});
+  mk('No icon',()=>{st.icon='none';refresh()});
+  box.appendChild(rb);
+
+  const cl=document.createElement('button'); cl.className='g'; cl.textContent='Clear this key'; cl.style.margin='16px 0 30px';
+  cl.onclick=()=>{ delete page().keys[sel]; drawDeck(); drawInspector(); changed(); };
+  box.appendChild(cl);
+}
+const lumOf=h=>{const r=parseInt(h.substr(1,2),16),g=parseInt(h.substr(3,2),16),b=parseInt(h.substr(5,2),16);return (r*299+g*587+b*114)/1000};
+function iconPanel(st,refresh){
+  const w=document.createElement('div'); w.className='sub';
+  const tabs=document.createElement('div'); tabs.className='tabs';
+  [['mdi','Icons'],['brand','Brands'],['emoji','Emoji']].forEach(([k,t])=>{
+    const b=document.createElement('button'); b.textContent=t; b.className=iconTab===k?'on s':'g s';
+    b.onclick=()=>{iconTab=k;iconQ='';drawInspector()}; tabs.appendChild(b); });
+  w.appendChild(tabs);
+  if (iconTab==='emoji'){
+    const emo=document.createElement('div'); emo.className='emo'; emo.style.marginTop='6px';
+    EMOJI.forEach(e=>{ const s=document.createElement('span'); s.textContent=e; s.onclick=()=>{st.icon='emoji:'+e;refresh()}; emo.appendChild(s); });
+    w.appendChild(emo); return w;
+  }
+  if (!lib.packs){ const n=document.createElement('div'); n.className='hint';
+    n.textContent='Icon packs are not installed. Reinstall the GazDeck package.'; w.appendChild(n); return w; }
+  const q=document.createElement('input'); q.placeholder=iconTab==='mdi'?'Search icons (home, radio, play...)':'Search brands (youtube, discord...)';
+  q.value=iconQ; q.style.marginTop='6px'; w.appendChild(q);
+  const res=document.createElement('div'); res.style.cssText='display:grid;grid-template-columns:repeat(6,1fr);gap:4px;max-height:210px;overflow:auto;margin-top:6px';
+  w.appendChild(res);
+  const load=async()=>{
+    const r=await (await fetch('/api/packs?kind='+iconTab+'&q='+encodeURIComponent(q.value))).json();
+    res.innerHTML='';
+    r.forEach(it=>{
+      const t=document.createElement('div'); t.title=it.name;
+      t.style.cssText='cursor:pointer;border-radius:6px;padding:4px;background:'+(it.bg||'#2b2f36');
+      const im=document.createElement('img'); im.loading='lazy'; im.style.cssText='width:100%;display:block';
+      im.src='/api/icon?i='+encodeURIComponent(it.id)+'&tint=%23ffffff'; t.appendChild(im);
+      t.onclick=()=>{ st.icon=it.id;
+        if (it.bg){ st.bg=it.bg; st.iconColour=lumOf(it.bg)>170?'#000000':'#ffffff'; }
+        else if(!st.iconColour) st.iconColour='#ffffff';
+        refresh(); drawInspector(); };
+      res.appendChild(t);
+    });
+    if(!r.length) res.textContent='No matches';
+  };
+  let tm; q.oninput=()=>{iconQ=q.value;clearTimeout(tm);tm=setTimeout(load,200)};
+  load(); return w;
+}
+$('upFile').onchange=async e=>{
+  const f=e.target.files[0]; if(!f||sel===null) return;
+  const r=await fetch('/api/upload',{method:'POST',headers:H,body:f}); const j=await r.json();
+  const st=curState();
+  if (j.icon && st){ st.icon=j.icon; setImg(sel); changed(); } else alert(j.error||'Upload failed');
+  e.target.value='';
+};
+
+/* ---------- library ---------- */
+function drawLib(){
+  const g=$('groups'); g.innerHTML='';
+  const q=$('q').value.toLowerCase();
+  const all=lib.items;
+  ['Actions','Network','Live','OBS','Media & System','Websites','Apps'].forEach(name=>{
+    const items=all.filter(p=>p.group===name && (!q||p.name.toLowerCase().includes(q)));
+    if (!items.length) return;
+    const wrap=document.createElement('div'); wrap.className='grp';
+    const open=q?true:!!openGroups[name];
+    const h=document.createElement('div'); h.className='gh'; h.textContent=(open?'▾ ':'▸ ')+name+' ('+items.length+')';
+    h.onclick=()=>{openGroups[name]=!openGroups[name]; drawLib()};
+    wrap.appendChild(h);
+    if (open){
+      const box=document.createElement('div'); box.className='items';
+      items.slice(0,name==='Apps'?300:100).forEach(p=>{
+        const d=document.createElement('div'); d.className='it'; d.draggable=true; d.title=p.name;
+        const pv=p.preview||p.icon;
+        if (pv && pv.startsWith('emoji:')) { const e=document.createElement('div'); e.className='e'; e.textContent=pv.slice(6); d.appendChild(e); }
+        else if (pv && pv!=='none') { const im=document.createElement('img'); im.loading='lazy'; im.src='/api/icon?i='+encodeURIComponent(pv);
+          if (pv.startsWith('pack:')) { im.style.cssText='background:'+(p.bg||'#2b2f36')+';padding:3px;border-radius:6px'; }
+          d.appendChild(im); }
+        else { const e=document.createElement('div'); e.className='e'; e.textContent=p.group==='Live'?'⏱':'▫'; d.appendChild(e); }
+        const t=document.createElement('span'); t.className='t'; t.textContent=p.name; d.appendChild(t);
+        d.ondragstart=e=>{dragItem={type:'lib',item:p}; e.dataTransfer.setData('text/plain','l');};
+        d.onclick=()=>{ if (sel===null) sel=0; if (isBack(sel)) sel=1; applyItem(sel,p); };
+        box.appendChild(d);
+      });
+      wrap.appendChild(box);
+    }
+    g.appendChild(wrap);
+  });
+}
+$('q').oninput=drawLib;
+
+/* ---------- popups: backups and phone remote ---------- */
+function popToggle(build){
+  const p=$('pop');
+  if (!p.hidden && p.dataset.kind===build.name){ p.hidden=true; return; }
+  p.dataset.kind=build.name; p.innerHTML=''; p.hidden=false; build(p);
+}
+document.addEventListener('click',e=>{ const p=$('pop'); if(!p.hidden && !p.contains(e.target) && !['bBack','bPhone','bAuto','bObs','bHelp'].includes(e.target.id)) p.hidden=true; });
+$('bBack').onclick=()=>popToggle(async function backups(p){
+  p.innerHTML='<b>Backups</b><div class="hint">GazDeck keeps automatic copies of your layout (at most one every 5 minutes while you edit).</div>';
+  const list=await (await fetch('/api/backups')).json();
+  if(!list.length) p.appendChild(document.createTextNode('No backups yet.'));
+  list.forEach(b=>{
+    const r=document.createElement('div'); r.className='bk'; r.textContent=b.time;
+    const btn=document.createElement('button'); btn.className='g s'; btn.textContent='Restore';
+    btn.onclick=async()=>{
+      if(!confirm('Restore the layout from '+b.time+'? Your current layout is replaced.')) return;
+      const x=await fetch('/api/restore',{method:'POST',headers:H,body:JSON.stringify({name:b.name})});
+      if(!x.ok) return alert('Restore failed');
+      cfg=await (await fetch('/api/config')).json(); prof=cfg.current in cfg.profiles?cfg.current:Object.keys(cfg.profiles)[0];
+      nav=['main']; sel=null; $('bright').value=cfg.brightness; snap();
+      drawProfiles(); drawDeck(); drawInspector(); pushView(); $('pop').hidden=true;
+    };
+    r.appendChild(btn); p.appendChild(r);
+  });
+});
+$('bPhone').onclick=()=>popToggle(async function phone(p){
+  const inf=await (await fetch('/api/info')).json();
+  const draw=()=>{
+    p.innerHTML='<b>Phone remote</b><div class="hint">Use your keys from a phone or tablet browser, even with no deck plugged in. Best used over Tailscale or your home network only. Anyone with the link can press your keys.</div>';
+    p.appendChild(checkbox('Enable phone remote', !!cfg.remote.enabled, async v=>{
+      cfg.remote.enabled=v; await save(); cfg.remote=(await (await fetch('/api/config')).json()).remote; draw();
+    }));
+    if (cfg.remote.enabled && cfg.remote.token){
+      const hosts=inf.ips.concat([inf.hostname+'.local']);
+      hosts.forEach(h=>{ const u=document.createElement('div'); u.className='url'; u.textContent='http://'+h+':'+inf.remotePort+'/r/'+cfg.remote.token+'/'; p.appendChild(u); });
+      const b=document.createElement('button'); b.className='g s'; b.textContent='Make a new secret link'; b.style.marginTop='8px';
+      b.onclick=async()=>{ cfg.remote.token=''; await save(); cfg.remote=(await (await fetch('/api/config')).json()).remote; draw(); };
+      p.appendChild(b);
+    }
+  };
+  draw();
+});
+
+/* ---------- popups: auto switching, OBS, help ---------- */
+$('bAuto').onclick=()=>popToggle(async function autodim(p){
+  const inf=await (await fetch('/api/info')).json();
+  const pr=cfg.profiles[prof];
+  p.innerHTML='<b>Switch profile by app</b>';
+  const note=(t)=>{const n=document.createElement('div');n.className='hint';n.textContent=t;p.appendChild(n);return n;};
+  if(!inf.extension) note('The GazDeck window helper is not running yet. Restart the PC once after installing.');
+  const o={apps:(pr.apps||[]).join('\n')};
+  const box=field(o,['apps','Show "'+prof+'" when one of these apps is in front (one per line)','area'],()=>{pr.apps=o.apps.split('\n').map(s=>s.trim()).filter(Boolean);changed();});
+  p.appendChild(box);
+  note('Example: obs. Use title:youtube to match the window title instead.');
+  if(inf.recent.length){
+    note('Recently used apps (click to add):');
+    inf.recent.forEach(a=>{const b=document.createElement('button');b.className='g s';b.textContent=a;b.style.margin='3px 3px 0 0';
+      b.onclick=()=>{const t=box.querySelector('textarea');t.value=(t.value.trim()+'\n'+a).trim();t.oninput();};p.appendChild(b);});
+  }
+  p.appendChild(field(cfg.auto,['default','When no app matches, go back to','prof'],changed));
+  const h=document.createElement('h4');h.textContent='Dimming';p.appendChild(h);
+  p.appendChild(field(cfg.dim,['idle_min','Dim after this many idle minutes (0 = never)','num'],changed));
+  p.appendChild(field(cfg.dim,['idle_level','Dimmed brightness (%)','num'],changed));
+  p.appendChild(field(cfg.dim,['lock','Blank the deck while the PC is locked','chk'],changed));
+});
+$('bObs').onclick=()=>popToggle(async function obsset(p){
+  p.innerHTML='<b>OBS connection</b><div class="hint">In OBS: Tools, WebSocket Server Settings, tick Enable, then Show Connect Info for the password.</div>';
+  p.appendChild(field(cfg.obs,['host','OBS PC address','text'],changed));
+  p.appendChild(field(cfg.obs,['port','Port','num'],changed));
+  p.appendChild(field(cfg.obs,['password','Password','pass'],changed));
+});
+$('bHelp').onclick=()=>popToggle(async function help(p){
+  const inf=await (await fetch('/api/info')).json();
+  p.innerHTML='<b>GazDeck '+inf.version+'</b><div class="hint">A SydSoft app.<br><br>Drag an action onto a key. Ctrl+Z undoes. Changes save by themselves.<br><br>The first press on a dimmed deck only wakes it.<br><br>Full manual: /usr/share/doc/gazdeck/<br><br>Unofficial app, not connected with or endorsed by Elgato.</div>';
+});
+
+/* ---------- profiles ---------- */
+function drawProfiles(){
+  const s=$('profSel'); s.innerHTML='';
+  Object.keys(cfg.profiles).forEach(n=>s.add(new Option(n,n)));
+  s.value=prof;
+}
+$('profSel').onchange=e=>{ prof=e.target.value; nav=['main']; sel=null; drawDeck(); drawInspector(); structural(); };
+$('bNew').onclick=()=>{
+  const n=(prompt('New profile name:')||'').trim(); if(!n||cfg.profiles[n]) return;
+  cfg.profiles[n]={pages:{main:{name:'Main',keys:{}}},apps:[]}; prof=n; nav=['main']; sel=null;
+  drawProfiles(); drawDeck(); drawInspector(); structural(); changed();
+};
+$('bRen').onclick=()=>{
+  const n=(prompt('Rename profile to:',prof)||'').trim(); if(!n||n===prof||cfg.profiles[n]) return;
+  const np={}; Object.keys(cfg.profiles).forEach(k=>{ np[k===prof?n:k]=cfg.profiles[k]; });
+  JSON.stringify(np,(k,v)=>{ if(v&&v.type==='profile'&&v.name===prof) v.name=n; return v; });
+  if(cfg.auto.default===prof) cfg.auto.default=n;
+  cfg.profiles=np; prof=n; drawProfiles(); drawInspector(); structural(); changed();
+};
+$('bDel').onclick=()=>{
+  if (Object.keys(cfg.profiles).length<2) return alert('You need at least one profile.');
+  if (!confirm('Delete profile "'+prof+'"?')) return;
+  delete cfg.profiles[prof]; prof=Object.keys(cfg.profiles)[0]; nav=['main']; sel=null;
+  drawProfiles(); drawDeck(); drawInspector(); structural(); changed();
+};
+$('bExp').onclick=async()=>{ await save(); location='/api/export?profile='+encodeURIComponent(prof); };
+$('bImp').onclick=()=>$('impFile').click();
+$('impFile').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const r=await fetch('/api/import',{method:'POST',headers:H,body:await f.text()});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error);
+    cfg=await (await fetch('/api/config')).json(); prof=j.name; nav=['main']; sel=null;
+    drawProfiles(); drawDeck(); drawInspector(); pushView(); snap();
+  }catch(err){ alert('Import failed: '+err.message); }
+  e.target.value='';
+};
+$('bright').oninput=e=>{ cfg.brightness=+e.target.value; changed(); };
+
+/* ---------- start ---------- */
+(async()=>{
+  cfg=await (await fetch('/api/config')).json();
+  info=await (await fetch('/api/info')).json();
+  prof=cfg.current in cfg.profiles?cfg.current:Object.keys(cfg.profiles)[0];
+  $('bright').value=cfg.brightness;
+  drawProfiles(); drawDeck(); drawInspector(); pushView(); snap();
+  lib=await (await fetch('/api/library')).json(); drawLib();
+})();
+</script>
